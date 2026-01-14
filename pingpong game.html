@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Table Tennis Game (Pong)</title>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+    body {
+      min-height: 100vh;
+      min-width: 100vw;
+      width: 100vw;
+      height: 100vh;
+      box-sizing: border-box;
+      background: url('https://raw.githubusercontent.com/https-deeplearning-ai/lc-build-with-andrew-platform/main/img/tabletennis43.jpg') no-repeat center center fixed;
+      background-size: cover;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    #top-bar, #bottom-bar {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 12px auto;
+      color: #fff;
+      font-family: sans-serif;
+      z-index: 2;
+      position: relative;
+      background-color: rgba(0,0,0,0.32);
+      border-radius: 7px;
+      padding: 8px 18px;
+      box-sizing: border-box;
+    }
+    #top-bar {
+      margin-top: 20px;
+    }
+    .difficulty-btn {
+      background: #444;
+      border: none;
+      color: #fff;
+      padding: 8px 16px;
+      margin-right: 6px;
+      font-size: 16px;
+      border-radius: 5px;
+      cursor: pointer;
+      outline: none;
+    }
+    .difficulty-btn.selected {
+      background: #f7b731;
+      color: #222;
+      font-weight: bold;
+    }
+    #points-input {
+      width: 48px;
+      text-align: center;
+      font-size: 16px;
+      border-radius: 3px;
+      border: 1px solid #999;
+      margin-left: 8px;
+      margin-right: 6px;
+    }
+    .controls-choice {
+      margin-left: 10px;
+      margin-right: 14px;
+      color: #fff;
+      font-size: 17px;
+      background: rgba(0,0,0,0.1);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    #game {
+      display: block;
+      background: #388e3c;
+      border: 4px solid #fff7;
+      border-radius: 18px;
+      box-shadow: 0 0 24px #222b;
+      margin: 0 auto;
+      box-sizing: border-box;
+      position: relative;
+      z-index: 1;
+      user-select: none;
+      touch-action: none;
+    }
+    #bottom-bar {
+      margin-bottom: 16px;
+      font-size: 20px;
+      justify-content: center;
+    }
+    .score-block {
+      margin: 0 44px;
+      background: #002;
+      padding: 6px 20px;
+      border-radius: 10px;
+      border: 1px solid #fff2;
+    }
+    #start-btn {
+      background: #fff;
+      color: #222;
+      font-weight: bold;
+      font-size: 18px;
+      border-radius: 10px;
+      border: 2px solid #f7b731;
+      box-shadow: 0 2px 8px #2228;
+      cursor: pointer;
+      padding: 5px 18px;
+      margin-left: 16px;
+      margin-right: 16px;
+      transition: background 0.20s;
+    }
+    #start-btn:hover {
+      background: #ffe996;
+    }
+    @media (max-width: 700px) {
+      #top-bar, #bottom-bar { max-width: 99vw; font-size: 15px;}
+      .score-block {margin: 0 6px; padding: 4px 8px;}
+      #start-btn {font-size: 14px;}
+      .controls-choice {font-size: 14px;}
+    }
+  </style>
+</head>
+<body>
+  <div id="top-bar">
+    <div>
+      <button class="difficulty-btn selected" id="easy-btn">Easy</button>
+      <button class="difficulty-btn" id="medium-btn">Medium</button>
+      <button class="difficulty-btn" id="hard-btn">Hard</button>
+    </div>
+    <div class="controls-choice">
+      <label>
+        <input type="radio" name="controls" id="arrows-radio" checked>
+        Arrow keys
+      </label>
+      <label>
+        <input type="radio" name="controls" id="mouse-radio">
+        Mouse drag
+      </label>
+    </div>
+    <div>
+      Points to Win:
+      <input type="number" id="points-input" min="1" max="20" value="5">
+      <button id="start-btn">Start a game</button>
+    </div>
+  </div>
+  <canvas id="game"></canvas>
+  <div id="bottom-bar">
+    <span class="score-block" id="player-score-block">You: 0</span>
+    <span class="score-block" id="ai-score-block">Computer: 0</span>
+  </div>
+  <script>
+    // DOM elements
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const playerScoreBlock = document.getElementById('player-score-block');
+    const aiScoreBlock = document.getElementById('ai-score-block');
+    const pointsInput = document.getElementById('points-input');
+    const easyBtn = document.getElementById('easy-btn');
+    const mediumBtn = document.getElementById('medium-btn');
+    const hardBtn = document.getElementById('hard-btn');
+    const diffButtons = [easyBtn, mediumBtn, hardBtn];
+    const arrowsRadio = document.getElementById('arrows-radio');
+    const mouseRadio = document.getElementById('mouse-radio');
+    const startBtn = document.getElementById('start-btn');
+
+    // Game settings
+    let canvasWidth = window.innerWidth < 700 ? window.innerWidth * 0.97 : 900;
+    let canvasHeight = window.innerHeight < 520 ? window.innerHeight * 0.69 : 500;
+    let paddleHeight, paddleWidth, playerY, aiY, paddleSpeed;
+    let ballSize, ballX, ballY, ballSpeedX, ballSpeedY;
+    let playerScore, aiScore;
+    let winningScore = 5;
+    let gameOver = false;
+    // Ball speed settings per mode
+    let ballInitSpeed, ballInitSpeedY;
+    // Difficulty
+    let aiSpeed, aiReaction;
+    let animationFrameId = null;
+
+    const paddleColor = "#eedc82"; // beige
+    const ballColor = "#fff";      // white
+
+    let controlsMode = "arrows";
+    let started = false;
+
+    // Countdown (after start or after score)
+    let isCountdown = false;
+    let countdownValue = 3;
+    let pendingCountdownAfterScore = false;
+
+    // Sound Effects (using Web Audio API)
+    let audioContext;
+    function playPaddleSound() {
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 440 + Math.random() * 90;
+      gain.gain.value = 0.28;
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.09);
+      gain.gain.linearRampToValueAtTime(0, audioContext.currentTime + 0.09);
+    }
+    function playScoreSound() {
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioContext.currentTime;
+      const osc1 = audioContext.createOscillator();
+      const gain1 = audioContext.createGain();
+      osc1.type = "triangle";
+      osc1.frequency.setValueAtTime(311, now);
+      gain1.gain.setValueAtTime(0.33, now);
+      osc1.connect(gain1);
+      gain1.connect(audioContext.destination);
+      osc1.start(now);
+      osc1.frequency.linearRampToValueAtTime(420, now + 0.12);
+      gain1.gain.linearRampToValueAtTime(0, now + 0.18);
+      osc1.stop(now + 0.18);
+    }
+
+    // Responsive playground
+    function resizeGame() {
+      canvasWidth = window.innerWidth < 700 ? window.innerWidth * 0.97 : 900;
+      canvasHeight = window.innerHeight < 470 ? window.innerHeight * 0.62 : 500;
+      canvas.width = canvasWidth;
+      canvas.height = canvasHeight;
+      paddleHeight = Math.round(canvasHeight * 0.18);
+      paddleWidth = Math.max(10, Math.round(canvasWidth * 0.012));
+      ballSize = Math.max(12, Math.round(canvasHeight * 0.03));
+      paddleSpeed = Math.max(5, Math.round(canvasHeight * 0.024));
+      resetPaddlesAndBall();
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      draw();
+    }
+
+    function setDifficulty(level) {
+      if (level === 'Easy') {
+        aiSpeed = Math.max(2, Math.round(canvasHeight * 0.0115));
+        aiReaction = 0.21;
+        // Ball speed: slow
+        ballInitSpeed   = Math.max(2.5, Math.round(canvasWidth * 0.0045));   // much slower
+        ballInitSpeedY  = Math.max(1.6, Math.round(canvasHeight * 0.0042));
+      } else if (level === 'Medium') {
+        aiSpeed = Math.max(3.8, Math.round(canvasHeight * 0.019));
+        aiReaction = 0.33;
+        ballInitSpeed   = Math.max(5, Math.round(canvasWidth * 0.0085));
+        ballInitSpeedY  = Math.max(3.2, Math.round(canvasHeight * 0.0062));
+      } else { // Hard
+        aiSpeed = Math.max(6, Math.round(canvasHeight * 0.029));
+        aiReaction = 0.45;
+        ballInitSpeed   = Math.max(8, Math.round(canvasWidth * 0.0145));    // much faster
+        ballInitSpeedY  = Math.max(5.5, Math.round(canvasHeight * 0.0122));
+      }
+    }
+
+    function hardResetGame() {
+      playerScore = 0;
+      aiScore = 0;
+      gameOver = false;
+      started = false;
+      updateScoreDisplay();
+      resetPaddlesAndBall();
+      startBtn.disabled = false;
+      startBtn.style.opacity = '1';
+      isCountdown = false;
+      pendingCountdownAfterScore = false;
+    }
+
+    function resetPaddlesAndBall() {
+      playerY = canvas.height / 2 - paddleHeight / 2;
+      aiY = canvas.height / 2 - paddleHeight / 2;
+      resetBall();
+    }
+
+    function resetBall(initial=true) {
+      ballX = canvas.width / 2 - ballSize / 2;
+      ballY = canvas.height / 2 - ballSize / 2;
+      // Always use initial speed after game start or after each score
+      let dir = (Math.random() > 0.5 ? 1 : -1);
+      let dirY = (Math.random() > 0.5 ? 1 : -1);
+      ballSpeedX = dir * ballInitSpeed;
+      ballSpeedY = dirY * ballInitSpeedY;
+    }
+
+    function updateScoreDisplay() {
+      playerScoreBlock.textContent = "You: " + playerScore;
+      aiScoreBlock.textContent = "Computer: " + aiScore;
+    }
+
+    // ---------- MAIN DRAWING AND GAME LOOP -------------
+    function draw() {
+      // Fill green playground
+      ctx.fillStyle = '#388e3c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Center line
+      ctx.save();
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.strokeStyle = '#fff7';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Player paddle
+      ctx.fillStyle = paddleColor;
+      ctx.fillRect(16, playerY, paddleWidth, paddleHeight);
+
+      // AI paddle
+      ctx.fillStyle = paddleColor;
+      ctx.fillRect(canvas.width - 16 - paddleWidth, aiY, paddleWidth, paddleHeight);
+
+      // Ball
+      ctx.fillStyle = ballColor;
+      ctx.fillRect(ballX, ballY, ballSize, ballSize);
+
+      // Game Over / Not started / Countdown
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${Math.round(canvas.height/15)}px Arial`;
+      ctx.textAlign = "center";
+      if (isCountdown) {
+        ctx.globalAlpha = 0.93;
+        ctx.fillText(countdownValue > 0 ? countdownValue.toString() : "Go!", canvas.width / 2, canvas.height / 2);
+        ctx.globalAlpha = 1;
+      } else if (!started) {
+        ctx.globalAlpha = 0.93;
+        ctx.fillText("Click 'Start a game' to begin!", canvas.width / 2, canvas.height / 2);
+        ctx.globalAlpha = 1;
+      } else if (gameOver) {
+        ctx.globalAlpha = 0.96;
+        ctx.fillText(playerScore === winningScore ? "You Win!" : "Computer Wins!",
+          canvas.width / 2, canvas.height / 2
+        );
+        ctx.font = `${Math.round(canvas.height/28)}px Arial`;
+        ctx.fillText("Change settings or click Start to play again", canvas.width / 2, canvas.height / 2 + 40);
+        ctx.globalAlpha = 1;
+      }
+
+      if (started && !gameOver && !isCountdown) {
+        update();
+        animationFrameId = requestAnimationFrame(draw);
+      } else {
+        animationFrameId = requestAnimationFrame(draw);
+      }
+    }
+
+    // ---------- GAME MECHANICS -----------
+    function update() {
+      // Move ball
+      ballX += ballSpeedX;
+      ballY += ballSpeedY;
+      // Top/bottom collision
+      if (ballY <= 0 || ballY + ballSize >= canvas.height) {
+        ballSpeedY = -ballSpeedY;
+        playPaddleSound();
+      }
+      // Player paddle collision
+      if (
+        ballX <= 16 + paddleWidth &&
+        ballY + ballSize >= playerY &&
+        ballY <= playerY + paddleHeight
+      ) {
+        ballSpeedX = Math.abs(ballSpeedX);
+        let deltaY = ballY + ballSize / 2 - (playerY + paddleHeight / 2);
+        ballSpeedY = deltaY * 0.22;
+        playPaddleSound();
+      }
+      // AI paddle collision
+      if (
+        ballX + ballSize >= canvas.width - 16 - paddleWidth &&
+        ballY + ballSize >= aiY &&
+        ballY <= aiY + paddleHeight
+      ) {
+        ballSpeedX = -Math.abs(ballSpeedX);
+        let deltaY = ballY + ballSize / 2 - (aiY + paddleHeight / 2);
+        ballSpeedY = deltaY * 0.22;
+        playPaddleSound();
+      }
+
+      // Score update, with 3s countdown after each point
+      let pointScored = false;
+      let lastScore = null;
+      if (ballX < 0) {
+        aiScore++;
+        updateScoreDisplay();
+        playScoreSound();
+        pointScored = true;
+        lastScore = "ai";
+      } else if (ballX + ballSize > canvas.width) {
+        playerScore++;
+        updateScoreDisplay();
+        playScoreSound();
+        pointScored = true;
+        lastScore = "player";
+      }
+      if (pointScored) {
+        if (playerScore >= winningScore || aiScore >= winningScore) {
+          gameOver = true;
+          started = false;
+          startBtn.disabled = false;
+          startBtn.style.opacity = '1';
+          resetPaddlesAndBall();
+        } else {
+          // Initiate new countdown after every score
+          triggerCountdownAfterScore();
+        }
+        return;
+      }
+
+      // AI logic
+      if (aiY + paddleHeight / 2 < ballY + ballSize / 2 - 10) {
+        aiY += aiSpeed;
+      } else if (aiY + paddleHeight / 2 > ballY + ballSize / 2 + 10) {
+        aiY -= aiSpeed;
+      }
+      aiY = Math.max(0, Math.min(canvas.height - paddleHeight, aiY));
+    }
+
+    // Mouse Drag Controls, always works even during countdown or pause!
+    let dragging = false;
+    let dragOffsetY = 0;
+
+    function getCanvasForDragY(clientY) {
+      const cRect = canvas.getBoundingClientRect();
+      let y = clientY - cRect.top - dragOffsetY;
+      return Math.max(0, Math.min(canvas.height - paddleHeight, y));
+    }
+    window.addEventListener('mousemove', function(e) {
+      if (!dragging) return;
+      if (controlsMode !== "mouse") return;
+      playerY = getCanvasForDragY(e.clientY);
+    });
+    canvas.addEventListener('mousedown', function(e) {
+      if (controlsMode !== "mouse") return;
+      const cRect = canvas.getBoundingClientRect();
+      const mouseY = e.clientY - cRect.top;
+      if (
+        e.clientX - cRect.left > 0 &&
+        e.clientX - cRect.left < 16 + paddleWidth + 8 &&
+        mouseY > playerY &&
+        mouseY < playerY + paddleHeight
+      ) {
+        dragging = true;
+        dragOffsetY = mouseY - playerY;
+      }
+    });
+    window.addEventListener('mouseup', function() { dragging = false; });
+    window.addEventListener('mouseleave', function() { dragging = false; });
+
+    // For touch (mobile/tablets)
+    function getCanvasTouchForDragY(touchY) {
+      const cRect = canvas.getBoundingClientRect();
+      let y = touchY - cRect.top - dragOffsetY;
+      return Math.max(0, Math.min(canvas.height - paddleHeight, y));
+    }
+    window.addEventListener('touchmove', function(e) {
+      if (!dragging) return;
+      if (controlsMode !== "mouse") return;
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        playerY = getCanvasTouchForDragY(e.touches[0].clientY);
+      }
+    }, {passive: false});
+    canvas.addEventListener('touchstart', function(e) {
+      if (controlsMode !== "mouse") return;
+      if (e.touches.length === 1) {
+        const cRect = canvas.getBoundingClientRect();
+        const touch = e.touches[0];
+        const touchY = touch.clientY - cRect.top;
+        const touchX = touch.clientX - cRect.left;
+        if (
+          touchX > 0 &&
+          touchX < 16 + paddleWidth + 8 &&
+          touchY > playerY &&
+          touchY < playerY + paddleHeight
+        ) {
+          dragging = true;
+          dragOffsetY = touchY - playerY;
+        }
+      }
+    });
+    window.addEventListener('touchend', function() { dragging = false; });
+
+    document.addEventListener('keydown', function(e) {
+      if (!started || isCountdown || gameOver) return;
+      if (controlsMode !== "arrows") return;
+      if (e.key === "ArrowUp") {
+        playerY -= paddleSpeed * 2;
+      } else if (e.key === "ArrowDown") {
+        playerY += paddleSpeed * 2;
+      }
+      playerY = Math.max(0, Math.min(canvas.height - paddleHeight, playerY));
+    });
+
+    // --- SCORE COUNTDOWN HANDLER ---
+    function triggerCountdownAfterScore() {
+      isCountdown = true;
+      started = false;
+      countdownValue = 3;
+      resetPaddlesAndBall();
+      resetBall();
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      draw();
+      let interval = setInterval(() => {
+        countdownValue--;
+        if (countdownValue < 0) {
+          clearInterval(interval);
+          setTimeout(() => {
+            isCountdown = false;
+            started = true;
+          }, 700);
+        }
+      }, 1000);
+    }
+
+    // ----------- UI EVENT HANDLERS --------------------
+
+    function selectDifficulty(level) {
+      diffButtons.forEach(btn => btn.classList.remove('selected'));
+      if (level === 'Easy') easyBtn.classList.add('selected');
+      else if (level === 'Medium') mediumBtn.classList.add('selected');
+      else hardBtn.classList.add('selected');
+      setDifficulty(level);
+      hardResetGame();
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      draw();
+    }
+    easyBtn.addEventListener('click', () => selectDifficulty('Easy'));
+    mediumBtn.addEventListener('click', () => selectDifficulty('Medium'));
+    hardBtn.addEventListener('click', () => selectDifficulty('Hard'));
+
+    pointsInput.addEventListener('change', function() {
+      let value = parseInt(pointsInput.value, 10);
+      if (isNaN(value) || value < 1) value = 1;
+      if (value > 20) value = 20;
+      winningScore = value;
+      pointsInput.value = value;
+      hardResetGame();
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      draw();
+    });
+
+    arrowsRadio.addEventListener('change', function() {
+      if (arrowsRadio.checked) {
+        controlsMode = "arrows";
+        hardResetGame();
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        draw();
+      }
+    });
+    mouseRadio.addEventListener('change', function() {
+      if (mouseRadio.checked) {
+        controlsMode = "mouse";
+        hardResetGame();
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        draw();
+      }
+    });
+
+    startBtn.addEventListener('click', function() {
+      hardResetGame();
+      isCountdown = true;
+      countdownValue = 3;
+      startBtn.disabled = true;
+      startBtn.style.opacity = '0.5';
+      resetPaddlesAndBall();
+      resetBall();
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      draw();
+
+      let interval = setInterval(() => {
+        countdownValue--;
+        if (countdownValue < 0) {
+          clearInterval(interval);
+          setTimeout(() => {
+            isCountdown = false;
+            started = true;
+          }, 700);
+        }
+      }, 1000);
+    });
+
+    // Responsive canvas
+    window.addEventListener('resize', resizeGame);
+
+    // --------- INIT -----------
+    setDifficulty('Easy');
+    resizeGame();
+    hardResetGame();
+    draw();
+  </script>
+</body>
+</html>
